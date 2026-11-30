@@ -207,16 +207,6 @@ The Securo server also needs its **plugins** Docker Compose profile (the isolate
 
 **Do not change your production configuration solely to unpack the ZIP.** Installation and live API behavior need to be tested on your instance before treating the plugin as production-ready. No direct database access or Securo core patch is required by the code.
 
-### Inspect last-run result (read-only)
-
-```sh
-cd /root/securo-app
-docker compose -f docker-compose.prod.yml exec -T db \
-  psql -U postgres -d securo -c \
-  "SELECT routine, last_run_at, state::text FROM plugin_connection_routines WHERE routine = 'apply' ORDER BY last_run_at DESC LIMIT 5;"
-```
-
-This SQL may expose private transaction UUIDs/amounts. Do not post the output publicly without redacting it. A routine's `state` contains counts, skip reasons, and up to 30 preview items; not all of this is displayed by Securo's ordinary plugin connection UI.
 
 ## Development and verification
 
