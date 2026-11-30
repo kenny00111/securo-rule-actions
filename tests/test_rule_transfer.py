@@ -261,13 +261,13 @@ MEMBER_B = "00000000-0000-4000-8000-000000000102"
 
 def group_route(**changes):
     return {**{
-        "tag": "household", "action": "group", "mode": "marker", "group_id": GROUP,
+        "tag": "shared-group-member", "action": "group", "mode": "marker", "group_id": GROUP,
         "source_account_id": SRC,
     }, **changes}
 
 
 def group_row(i=10, **changes):
-    return row(i, **{"notes": "[[securo-group:household]]", "description": "Supermarket", **changes})
+    return row(i, **{"notes": "[[securo-group:shared-group-member]]", "description": "Supermarket", **changes})
 
 
 class FakeGroupApi(FakeApi):
@@ -338,7 +338,7 @@ class GroupRuleTests(unittest.TestCase):
         self.assertEqual(fake.calls, [])
 
     def test_conflicting_native_markers_are_skipped(self):
-        fake = FakeGroupApi([group_row(notes="[[securo-transfer:cash]] [[securo-group:household]]")])
+        fake = FakeGroupApi([group_row(notes="[[securo-transfer:cash]] [[securo-group:shared-group-member]]")])
         result = mod._process(fake, mod.parse_config(config([route(), group_route()], dry_run="false")))
         self.assertEqual(result["skipped"]["ambiguous_markers"], 1)
         self.assertEqual(fake.calls, [])
