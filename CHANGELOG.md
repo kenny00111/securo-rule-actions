@@ -1,18 +1,10 @@
 # Changelog
 
-## 0.3.0 (prototype)
+## 0.3.0 (initial prototype)
 
-- Added `group` action triggered by Securo native rule's `[[securo-group:<tag>]]` marker or direct conditions.
-- Added equal or percentage Group split configuration and limited historical bulk processing.
-- Reused native `PATCH /api/transactions/bulk-add-to-group`, with no new scopes or core changes.
-- Rejects ambiguous transfer/group markers and already shared entries; dry-run remains the default.
-- Documented strict same-workspace Group limitation of Securo v0.23 and lack of runtime Group lookup through scoped plugin token.
-- 33 local mock tests, no live deployment.
-
-## 0.2.0 (prototype)
-
-- Configurable routes, conditions, multiple source accounts, file upload, existing counterpart policies and bulk safeguards.
-
-## 0.1.0 (prototype)
-
-- Initial native-rule notes marker transfer automation.
+- Initial prototype supporting transfers and shared Group expenses through existing Securo categorization rules and optional direct conditions.
+- Configurable routes, multiple source accounts, destination accounts, and equal or percentage Group splitting.
+- Scheduled and historical bulk processing, including dry-run previews, per-run limits, and duplicate safeguards.
+- Uses Securo's native transfer and Group APIs without core modifications.
+- Group sharing is limited to Groups in the transaction's workspace.
+- Includes 33 local mock tests; not yet tested on a live Securo instance.
