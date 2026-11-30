@@ -1,0 +1,107 @@
+{
+  "id": "kenny00111/securo-rule-actions",
+  "name": "Rule Actions: Transfers & Group Expenses",
+  "description": "Run existing Securo categorization rules to create linked transfers or add expenses to Groups. Supports scheduled and bulk historical processing, dry-run, duplicate guards, and equal/percentage splitting.",
+  "version": "0.3.0",
+  "repository": "https://github.com/kenny00111/securo-rule-actions",
+  "license": "MIT",
+  "min_securo_version": "0.23.0",
+  "workspaces": [
+    "personal",
+    "business"
+  ],
+  "runtime": {
+    "entrypoint": "rule_transfer:plugin"
+  },
+  "api_scopes": [
+    {
+      "scope": "transactions:write",
+      "purpose": "Read matching transactions, create/link transfers, and add debit transactions to Groups via Securo bulk-add-to-group API."
+    },
+    {
+      "scope": "accounts:read",
+      "purpose": "Validate configured source accounts and manual transfer destination accounts."
+    }
+  ],
+  "contributes": {
+    "integrations": [
+      {
+        "key": "transfers",
+        "name": "Rules for Transfers & Group Expenses",
+        "description": "Routes JSON maps native Securo rule markers to transfer destination accounts or expense Groups. Dry-run by default.",
+        "auth": "none",
+        "fields": [
+          {
+            "key": "routes_file",
+            "label": "Routes configuration (.json file; choose file OR pasted JSON)",
+            "required": false,
+            "type": "file",
+            "accept": [
+              ".json"
+            ],
+            "max_kb": 64
+          },
+          {
+            "key": "routes_json",
+            "label": "Alternative: paste routes JSON (leave empty when using file)",
+            "required": false
+          },
+          {
+            "key": "dry_run",
+            "label": "Dry run: true / false (default true)",
+            "required": false
+          },
+          {
+            "key": "max_per_run",
+            "label": "Maximum changes per run (1–250; default 25)",
+            "required": false
+          },
+          {
+            "key": "max_scan_rows",
+            "label": "Maximum transactions to examine per run (500–50000; default 5000)",
+            "required": false
+          },
+          {
+            "key": "from_date",
+            "label": "Global start date YYYY-MM-DD (optional)",
+            "required": false
+          },
+          {
+            "key": "to_date",
+            "label": "Global end date YYYY-MM-DD (optional)",
+            "required": false
+          },
+          {
+            "key": "allow_cross_currency",
+            "label": "Allow cross-currency counterparts: true / false (default false)",
+            "required": false
+          },
+          {
+            "key": "existing_counterpart",
+            "label": "Existing destination deposit: skip / link / ignore (default skip)",
+            "required": false
+          },
+          {
+            "key": "counterpart_window_days",
+            "label": "Look for an existing deposit within 0–30 days (default 2)",
+            "required": false
+          },
+          {
+            "key": "on_error",
+            "label": "If an API action fails: stop / continue (default stop)",
+            "required": false
+          }
+        ],
+        "routines": [
+          {
+            "key": "apply",
+            "name": "Preview or apply rule actions",
+            "description": "Runs every 15 minutes or on demand; dry-run leaves all data unchanged.",
+            "every_minutes": 15,
+            "timeout_seconds": 300
+          }
+        ]
+      }
+    ]
+  }
+}
