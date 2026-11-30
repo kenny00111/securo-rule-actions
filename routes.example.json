@@ -1,0 +1,60 @@
+{
+  "routes": [
+    {
+      "tag": "cash",
+      "enabled": true,
+      "mode": "marker",
+      "source_account_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "destination_account_id": "00000000-0000-4000-8000-000000000001",
+      "direction": "debit",
+      "min_amount": "10.00",
+      "max_amount": "500.00",
+      "from_date": "2026-01-01",
+      "max_per_run": 10
+    },
+    {
+      "tag": "savings",
+      "enabled": true,
+      "mode": "conditions",
+      "source_account_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "destination_account_id": "00000000-0000-4000-8000-000000000003",
+      "direction": "debit",
+      "match_all": [
+        {
+          "field": "description",
+          "operator": "contains",
+          "value": "SAVINGS TRANSFER"
+        }
+      ],
+      "match_any": [
+        {
+          "field": "payee",
+          "operator": "contains",
+          "value": "MY ACCOUNT"
+        },
+        {
+          "field": "description",
+          "operator": "starts_with",
+          "value": "TRANSFER"
+        }
+      ]
+    },
+    {
+      "tag": "household",
+      "action": "group",
+      "enabled": true,
+      "mode": "marker",
+      "source_account_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "group_id": "00000000-0000-4000-8000-000000000100",
+      "direction": "debit",
+      "share_type": "equal",
+      "max_per_run": 10
+    }
+  ]
+}
