@@ -44,7 +44,7 @@
       ]
     },
     {
-      "tag": "household",
+      "tag": "shared-group-member",
       "action": "group",
       "enabled": true,
       "mode": "marker",
