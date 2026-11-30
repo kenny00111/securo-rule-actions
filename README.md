@@ -10,32 +10,11 @@ This plugin watches transactions in **one Securo workspace** and applies one of 
 
 It **uses existing Securo categorization rules** for selection by accepting markers added using the native **Append notes** rule action. Each route also supports optional additional conditions. Source transactions are not duplicated.
 
-## What's new since v0.2
-
-- **New Group-expense action**: `[[securo-group:household]]` from a native Securo rule, plus a `group` route with `group_id` and split configuration.
-- **Equal or percentage split** for one or more members, selected by Group member IDs.
-- **Automatic and historical/bulk processing** with the same dry-run and per-run limits as transfers.
-- **Skips** transactions that are already shared, transfers, pending, ignored, or split into multiple categories.
-- **No new plugin API scopes** required: the existing `transactions:write` token covers `PATCH /api/transactions/bulk-add-to-group`.
-- **Workspace restriction**: a group must be in the same workspace as the source transaction. See limitations below.
-
-## Features carried over from v0.2
-
-- **Direct conditions:** use a rule defined in JSON without changing transaction notes, or retain **any Securo native categorization rule** by using its `Append notes` marker.
-- **Three match modes:** `marker` (existing native rule marker), `conditions` (match the transaction directly), `both` (marker AND extra checks).
-- **Per-route configuration:** enabled/disabled, source account(s), destination account, debit/credit direction, minimum/maximum amount, earliest/latest date, and per-run action cap.
-- **Text conditions:** `match_all` (AND) and `match_any` (OR, combined with `match_all`). Supported fields: `description`, `original_description`, `payee` (resolved name), `payee_raw`, `provider_category`, `notes`, `category_id`, `payee_id`, `currency`.
-- **String operators:** `contains`, `not_contains`, `equals`, `not_equals`, `starts_with`, `ends_with`; case-insensitive Unicode matching. (For native Securo rules, its own regex/AND/OR features remain available.)
-- **Safeguard for existing deposits:** `existing_counterpart=skip` (default), `link`, or `ignore`.
-- **Upload a `.json` file** through Securo's plugin connection UI instead of pasting one long JSON string.
-- **Operational settings:** dry-run, scan/date limits, cross-currency opt-in, stop/continue on API errors, and per-route vs global bulk limits.
-- Backward-compatible with v0.1's `routes_json` array and `source_account_id` field.
-
 ## Understand the three rule modes
 
 | Mode | How a transaction is selected | When to use |
 |---|---|---|
-| `marker` (default) | Your **existing Securo categorization rule** appends `[[securo-transfer:cash]]` or `[[securo-group:household]]` to Notes | Want to reuse native rule editor, regex, priorities, and rule preview |
+| `marker` (default) | Your **existing Securo categorization rule** appends `[[securo-transfer:cash]]` or `[[securo-group:shared-group-member]]` to Notes | Want to reuse native rule editor, regex, priorities, and rule preview |
 | `conditions` | Plugin evaluates `match_all` / `match_any` itself | Want a rule without notes or changes to Securo rules |
 | `both` | Requires both a Securo notes marker and plugin conditions | Want extra safeguards (e.g. minimum amount or a specific payee) |
 
@@ -98,14 +77,14 @@ A fully independent route can match based on account and transaction fields:
 
 **For the example above:** both the `SAVINGS TRANSFER` substring and at least one condition in `match_any` must match. Remove `match_any` if you only need the description condition.
 
-## Example C — existing Securo rule: supermarket purchases → Household Group
+## Example C — existing Securo rule: supermarket purchases → Shared Group Member Group
 
-Use this approach when a transaction already exists in your personal account and should be split with your partner as a shared expense.
+Use this approach when a transaction already exists in your personal account and should be split with your shared group member as a shared expense.
 
 **1. In Securo → Rules**, create or edit the native rule:
 
 - Condition: bank account = your account, transaction type = debit, description contains `SUPERMARKET` (or any combination of conditions Securo offers).
-- Action: **Append notes** → `[[securo-group:household]]`.
+- Action: **Append notes** → `[[securo-group:shared-group-member]]`.
 - To include existing expenses, use Securo's **Apply to existing transactions** after reviewing the rule preview.
 
 **2. Add this route to the plugin's routes JSON:**
@@ -114,7 +93,7 @@ Use this approach when a transaction already exists in your personal account and
 {
   "routes": [
     {
-      "tag": "household",
+      "tag": "shared-group-member",
       "action": "group",
       "mode": "marker",
       "source_account_ids": ["00000000-0000-4000-8000-000000000002"],
@@ -145,7 +124,7 @@ All member IDs must belong to that Group. Percentages must total 100. For equal 
 
 ### Important Group restrictions
 
-- **Same workspace:** Securo's v0.23 bulk-add API requires `Group.workspace_id == transaction.workspace_id`, even when the owner/partner is a linked Group member from another workspace. Therefore a plugin connection in your personal workspace can share **your transactions** into a Group owned by that workspace, but a second plugin connection in your partner's separate personal workspace **cannot add their transactions to the same Group through this bulk API**. Supporting that requires an upstream Securo API change. This restriction also exists in the source checked after v0.23.
+- **Same workspace:** Securo's v0.23 bulk-add API requires `Group.workspace_id == transaction.workspace_id`, even when the owner/shared group member is a linked Group member from another workspace. Therefore a plugin connection in your personal workspace can share **your transactions** into a Group owned by that workspace, but a second plugin connection in your shared group member's separate personal workspace **cannot add their transactions to the same Group through this bulk API**. Supporting that requires an upstream Securo API change. This restriction also exists in the source checked after v0.23.
 - **Expenses only:** group action only accepts debit transactions, and skips transfers, pending entries, ignored items, opening balances, transactions already shared with a group, and transactions split by category.
 - **Not both at once:** a transaction cannot simultaneously be converted to a transfer and shared as an expense. Multiple different `[[securo-transfer:...]]` / `[[securo-group:...]]` markers on one transaction cause the plugin to skip it as ambiguous.
 - **Dry-run cannot verify Group ownership or member IDs:** the scoped plugin token cannot call `/api/groups`, so live Group checks are performed by Securo only when an action is submitted. The default `on_error=stop` prevents continuing after a refused Group action.
@@ -222,7 +201,7 @@ Securo's connection form currently supports **text and file fields only**, so bo
 
 ## Installation status and prerequisites
 
-This ZIP is a **source bundle**, not a direct import into Securo. Group actions have been tested with mock API responses, not on a live instance. For code plugins, the v0.23 plugin manager installs from a **GitHub repository indexed by the official or a custom plugin catalog**. You must update the placeholder `id` and `repository` in `securo-plugin.json`, publish a repository and release, and have it indexed; publishing has not been done for this prototype.
+This ZIP is a **source bundle**, not a direct import into Securo. Group actions have been tested with mock API responses, not on a live instance. For code plugins, the v0.23 plugin manager installs from a **GitHub repository indexed by the official or a custom plugin catalog**. The source is uploaded to `kenny00111/securo-rule-actions` with its manifest identifying that repository. A tagged GitHub release and catalog indexing are still required before installation.
 
 The Securo server also needs its **plugins** Docker Compose profile (the isolated plugin runner and egress service), `PLUGINS_ENABLED=true`, `PLUGINS_RUNNER_URL=http://plugins-runner:8090`, `PLUGINS_RUNNER_TOKEN`, and `PLUGINS_EGRESS_SECRET`. The plugin requests only `transactions:write` and `accounts:read`, scoped to the connected workspace.
 
