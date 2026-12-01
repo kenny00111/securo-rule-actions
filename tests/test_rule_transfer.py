@@ -546,7 +546,7 @@ class DynamicGroupNameTests(unittest.TestCase):
             {"id": GROUP, "name": "# Shared expenses", "workspace_id": FakeGroupApi.workspace}
         ]) as call:
             self.assertEqual(len(api.groups()), 1)
-        self.assertEqual(call.call_args.args, ("GET", "/groups"))
+        self.assertEqual(call.call_args.args, ("GET", "/groups/lookup"))
         with patch.object(mod.SecuroApi, "_json", return_value=[
             {"id": GROUP, "name": "# Shared expenses"}
         ]):
