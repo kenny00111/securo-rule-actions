@@ -1,13 +1,15 @@
 # Rule Actions: Transfers and Group Expenses for Securo v0.23.0+
 
-**Version:** 0.5.1 prototype  
+**Version:** 0.6.0 (requires upstream Groups API permission patch)  
 
 This plugin watches transactions in **one Securo workspace** and applies one of two actions through Securo's API:
 
 1. **Transfer:** create a linked counterpart in a selected manual account, or link a matching existing transaction.
 2. **Group expense:** automatically add an existing debit transaction to a selected Securo Group, with an equal or percentage split.
 
-It **uses existing Securo categorization rules** for selection by accepting markers added using the native **Append notes** rule action. v0.5 supports **GUI-only transfer routing by manual account name** and **GUI-only Group name markers backed by a Group UUID entered once in the plugin form**. Securo's scoped plugin token cannot list Groups, so the UUID must be copied from the Group page. Each explicit route also supports optional additional conditions. Source transactions are not duplicated.
+It **uses native Securo rules** by reading markers added through **Append notes**. In v0.6, both transfers and Group expenses can be resolved **by destination name**, without entering UUIDs or JSON routes. Explicit JSON routes remain available for advanced conditions and percentage splits. Source transactions are not duplicated.
+
+**Important: upstream dependency for Group names.** Securo's current token scope map does not authorize `GET /api/groups`. This v0.6 capability requires the small Securo backend patch in `patches/securo-groups-read-scope.patch` (introduces `groups:read` and exposes each Group's `workspace_id`). Without that backend change, **do not install this version**: the plugin manifest requests a scope that unmodified Securo does not recognize. Transfers on the existing v0.5.1 release continue to work unmodified.
 
 ## Quick start — GUI only, no JSON or UUIDs
 
@@ -23,24 +25,26 @@ It **uses existing Securo categorization rules** for selection by accepting mark
 
 **Limitation:** Securo's native plugin forms currently provide text/file fields only, so the destination is typed into the existing rule's Notes action, **not selected from a dropdown**. No core modification is necessary for this workflow.
 
-## GUI-only shared Group routing (no JSON)
+## GUI-only Group routing by name (no JSON and no UUID)
 
-This mode targets a Group such as **# Shared expenses** in the **same Personal workspace** as the bank transactions. Existing JSON transfer and Group routes continue to work.
+This is the Group equivalent of the `[[securo-transfer:Cash Wallet]]` workflow. **Any** Group name is supported (including spaces, Unicode and leading `#`). The plugin selects Groups **only from the current Personal workspace**, not linked Groups belonging to another person's workspace.
 
-1. Before enabling writes, back up your Securo workspace data and the plugin's current connection values, especially any Routes JSON or uploaded routes file.
-2. Open **Groups → # Shared expenses** and copy the UUID after `/groups/` in the address bar.
-3. Edit **Plugins → Rule Actions: Transfers & Group Expenses → Rules for Transfers & Group Expenses**:
-   - **Resolve [[securo-group:Group Name]] using the GUI Group name and ID:** `true`
-   - **Shared expense Group name:** `# Shared expenses`
-   - **Shared expense Group UUID:** paste the UUID copied from the Group page
+1. Back up the Securo workspace data, and save the plugin's current connection form values (especially existing Routes JSON or file).
+2. Update the self-hosted **Securo backend** to include the read-only Group API patch described above before installing v0.6.
+3. Open **Plugins → Rule Actions: Transfers & Group Expenses → Rules for Transfers & Group Expenses** and enter:
+   - **Resolve `[[securo-group:Group Name]]` by accessible Group names:** `true`
+   - **Legacy single Group name:** empty
+   - **Legacy single Group UUID:** empty
    - **Dry run:** `true`
-   - Leave existing Routes JSON, uploaded routes file and transfer settings unchanged.
-4. In **Securo → Rules**, create or edit an *expense-only* rule with precise account and payee conditions. Add **Append notes** = `[[securo-group:# Shared expenses]]`. Preview before applying the native rule to existing transactions.
-5. Run the plugin's **Preview or apply rule actions** routine. Confirm `would_share` and `preview[].group_id` before setting **Dry run** to `false`. Saving the connection may trigger a routine immediately.
+   - Leave existing Routes JSON/file and account transfer settings unchanged.
+4. In **Securo → Rules**, create or edit an **expense-only** rule with precise account/payee conditions. Add **Append notes** = `[[securo-group:# Shared expenses]]` (or **any** Group's exact name).
+5. Run the plugin's **Preview or apply rule actions** routine. Check `would_share` and destination `group_id` in the preview before setting **Dry run** to `false`. Saving a connection may trigger a routine immediately.
 
-The **configured Group ID**, not merely the marker name, determines the destination. The GUI shortcut supports **equal sharing among all Group members**. For multiple Groups, percentages or member subsets, keep using JSON routes. Existing JSON Group tags retain priority. A wrong Group ID is rejected on actual submission, not in dry-run. Cross-workspace Group assignment remains blocked by Securo's bulk API.
+Multiple named Groups can be used simultaneously in one workspace; no list of names/UUIDs is needed in the plugin configuration. Example notes: `[[securo-group:Holiday]]`, `[[securo-group:Household]]`, `[[securo-group:# Shared expenses]]`.
 
-**Safety:** Group name markers are opt-in, disabled for existing installations; mismatched names and conflicting markers are skipped. Unposted, ignored, previously shared, transferred and category-split transactions are skipped.
+**Safety:** The plugin resolves name comparisons case-insensitively with Unicode normalization and requires exactly one match in the **active workspace**. It skips missing, ambiguous or archived Groups, and transfers/pending/ignored/already-shared/category-split transactions. The normal Securo `bulk-add-to-group` endpoint enforces Group permissions and accepts only same-workspace Groups. Dry-run only previews; it cannot prove the eventual API call will succeed.
+
+**Compatibility with v0.5.1:** Existing Group name + ID settings still work as a legacy single-Group override, and explicit JSON routes take priority over name lookup. To use generic name lookup, clear **both** legacy fields. Old marker routes and transfer name markers remain supported. Enabling generic Group lookup is opt-in. The v0.5.1 plugin continues to be the recommended version until the backend patch is applied.
 
 ## Understand the three rule modes
 
@@ -48,7 +52,7 @@ The **configured Group ID**, not merely the marker name, determines the destinat
 |---|---|---|
 | `marker` (default, JSON routes) | Your **existing Securo categorization rule** appends `[[securo-transfer:cash]]` or `[[securo-group:shared-group-member]]` to Notes | Want advanced per-route JSON configuration |
 | GUI-only named marker | Your rule appends `[[securo-transfer:Cash Wallet]]`; enable `account_name_markers=true` in the plugin form, with no JSON | Choose a destination by account name in the native rule editor |
-| GUI-only Group name | Your rule appends `[[securo-group:# Shared expenses]]`; enable `group_name_markers=true` and set `group_name` + `group_id` once in the plugin form | Equal sharing with a Group in the current workspace, no JSON |
+| GUI-only Group name | Your rule appends `[[securo-group:Any Group Name]]`; enable `group_name_markers=true` and leave both legacy name/ID fields empty | Equal sharing with any same-workspace Group, no JSON or UUID; **requires backend patch** |
 | `conditions` | Plugin evaluates `match_all` / `match_any` itself | Want a rule without notes or changes to Securo rules |
 | `both` | Requires both a Securo notes marker and plugin conditions | Want extra safeguards (e.g. minimum amount or a specific payee) |
 
@@ -196,6 +200,8 @@ The connection form accepts these settings:
 | `routes_file` | Unset | Optional when GUI-only account-name or Group name markers are enabled; upload a `.json` route file (maximum 64 KB) |
 | `routes_json` | Unset | Optional when GUI-only name markers are enabled; alternative to file upload |
 | `account_name_markers` | **`false`** | Type `true` to resolve `[[securo-transfer:Cash Wallet]]` against account names without JSON (debit only) |
+| `group_name_markers` | **`false`** | Type `true` for automatic Group name lookup via `groups:read` (requires patched Securo) |
+| `group_name`, `group_id` | Empty | Legacy fixed-Group override only; keep **both** empty for generic name routing |
 | `group_name_markers` | **`false`** | Type `true` for the GUI-only Group name marker |
 | `group_name` | Unset | Exact Group name, including leading `#` |
 | `group_id` | Unset | Group UUID copied from Groups page URL, required for named Group markers |
