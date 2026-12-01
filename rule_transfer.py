@@ -1,4 +1,4 @@
-"""Rule-driven Securo transfers and group expenses (v0.5.0).
+"""Rule-driven Securo transfers and group expenses (v0.5.1).
 
 Uses native Securo rules' Append notes markers to route a transaction to
 either a linked transfer or a group expense, via existing Securo API routes.
