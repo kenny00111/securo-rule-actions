@@ -1,8 +1,8 @@
 {
   "id": "kenny00111/securo-rule-actions",
   "name": "Rule Actions: Transfers & Group Expenses",
-  "description": "Apply rule markers to transfers and Group expenses, including GUI-only named transfer destinations and named Group markers backed by a configured Group ID, as well as advanced routes and dry-run.",
-  "version": "0.5.1",
+  "description": "Apply rule markers to transfers and Group expenses, resolving destination accounts and Groups by their names through the authorized API; supports advanced routes and dry-run.",
+  "version": "0.6.0",
   "repository": "https://github.com/kenny00111/securo-rule-actions",
   "license": "MIT",
   "min_securo_version": "0.23.0",
@@ -21,6 +21,10 @@
     {
       "scope": "accounts:read",
       "purpose": "Validate configured source accounts and manual transfer destination accounts."
+    },
+    {
+      "scope": "groups:read",
+      "purpose": "Resolve Securo Group markers by visible Group names; only Groups owned by the active workspace are eligible."
     }
   ],
   "contributes": {
@@ -28,7 +32,7 @@
       {
         "key": "transfers",
         "name": "Rules for Transfers & Group Expenses",
-        "description": "Use GUI-only account-name transfer and named Group markers, or advanced route JSON. Dry-run by default.",
+        "description": "Resolve transfer and Group destinations by name via native Rules note markers. Optional legacy JSON routes; dry-run by default.",
         "auth": "none",
         "fields": [
           {
@@ -53,17 +57,17 @@
           },
           {
             "key": "group_name_markers",
-            "label": "Resolve [[securo-group:Group Name]] using the GUI Group name and ID (true/false; default false)",
+            "label": "Resolve [[securo-group:Group Name]] by accessible Group names (true/false; default false)",
             "required": false
           },
           {
             "key": "group_name",
-            "label": "Shared expense Group name (e.g. # Shared expenses; exact name)",
+            "label": "Legacy single Group name (optional; leave empty for any Group name)",
             "required": false
           },
           {
             "key": "group_id",
-            "label": "Shared expense Group UUID (from Securo Groups page URL)",
+            "label": "Legacy single Group UUID (optional; leave empty for automatic lookup)",
             "required": false
           },
           {
