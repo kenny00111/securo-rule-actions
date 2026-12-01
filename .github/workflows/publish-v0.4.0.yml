@@ -1,0 +1,26 @@
+name: Publish v0.4.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-v0.4.0.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish one-time v0.4.0 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view v0.4.0 >/dev/null 2>&1; then
+            echo "v0.4.0 is already published; no action."
+            exit 0
+          fi
+          gh release create v0.4.0 --target "${GITHUB_SHA}" \
+            --title "v0.4.0 — GUI-only destination names" \
+            --notes "Adds opt-in account-name transfer markers such as [[securo-transfer:Cash Wallet]] directly from Securo rules, without JSON or UUID entry. Requires account_name_markers=true in the connection form. Dry-run remains the default. Also adds strict missing/duplicate/closed/synced/self-transfer guards and preserves existing configured routes. Full changelog: https://github.com/kenny00111/securo-rule-actions/blob/main/CHANGELOG.md"
