@@ -1,4 +1,4 @@
-"""Rule-driven Securo transfers and group expenses (v0.5.1).
+"""Rule-driven Securo transfers and group expenses (v0.6.0).
 
 Uses native Securo rules' Append notes markers to route a transaction to
 either a linked transfer or a group expense, via existing Securo API routes.
@@ -242,14 +242,18 @@ def parse_config(config: dict[str, Any]) -> dict[str, Any]:
                              name="account_name_markers", default=False)
     group_names_enabled = _boolean(config.get("group_name_markers"),
                                    name="group_name_markers", default=False)
+    # Retain v0.5's fixed name/ID pair as a legacy override. New users
+    # leave BOTH fields empty and the plugin resolves names via /api/groups.
     group_name = str(config.get("group_name") or "").strip()
+    raw_group_id = str(config.get("group_id") or "").strip()
     named_group_id = None
-    if group_names_enabled:
-        if (not group_name or len(group_name) > 120 or
-                "[[" in group_name or "]]" in group_name or
-                "\r" in group_name or "\n" in group_name):
-            raise ConfigError("group_name must be a non-empty Group name of at most 120 characters")
-        named_group_id = _uuid(config.get("group_id"), "group_id")
+    if group_names_enabled and (group_name or raw_group_id):
+        if not group_name or not raw_group_id:
+            raise ConfigError("legacy group_name and group_id must be provided together")
+        if (len(group_name) > 120 or "[[" in group_name or "]]" in group_name
+                or "\r" in group_name or "\n" in group_name):
+            raise ConfigError("legacy group_name must be at most 120 characters")
+        named_group_id = _uuid(raw_group_id, "group_id")
     has_routes = bool(config.get("routes_file")) or bool(str(config.get("routes_json") or "").strip())
     if not has_routes and not names_enabled and not group_names_enabled:
         raise ConfigError("Provide routes_file or routes_json, or enable account_name_markers or group_name_markers")
@@ -399,6 +403,19 @@ class SecuroApi:
             raise RuntimeError("Invalid accounts response")
         return data
 
+    def groups(self) -> list[dict]:
+        """Get visible Groups through the workspace-scoped groups:read API.
+
+        The caller MUST check workspace_id on every candidate before writing:
+        the list includes linked Groups belonging to other workspaces.
+        """
+        data = self._json("GET", "/groups")
+        if not isinstance(data, list) or not all(isinstance(g, dict) for g in data):
+            raise RuntimeError("Invalid groups response")
+        if any("workspace_id" not in g for g in data):
+            raise RuntimeError("Securo Group API does not expose workspace_id; apply the groups:read upstream patch")
+        return data
+
     def transactions(self, *, page: int, from_date: str, to_date: str = "") -> dict:
         params = {
             "page": page, "limit": PAGE_SIZE, "workspace_only": "true",
@@ -495,6 +512,8 @@ def _route_matches(row: dict, route: Route, markers: set[str]) -> bool:
 
 def _targets(row: dict, routes: dict[str, Route], *,
              accounts: dict[str, dict] | None = None,
+             groups: list[dict] | None = None,
+             workspace_id: str = "",
              account_name_markers: bool = False,
              group_name_markers: bool = False,
              group_name: str = "",
@@ -513,18 +532,40 @@ def _targets(row: dict, routes: dict[str, Route], *,
         if action == "group":
             if not group_name_markers:
                 return None, "unconfigured_marker"
-            if _normalize(name) != _normalize(group_name):
-                return None, "named_group_not_configured"
             if row.get("type") != "debit":
                 return None, "named_group_non_debit"
+            if not name:
+                return None, "named_group_not_found"
+            resolved_group_id = group_id
+            if group_name:
+                # v0.5 compatibility: an explicitly configured, single target
+                # is still matched exactly and takes precedence over lookup.
+                if _normalize(name) != _normalize(group_name):
+                    return None, "named_group_not_configured"
+            else:
+                # Only allow destinations in the token's current workspace.
+                # Linked, cross-workspace Groups are visible but not eligible
+                # for Securo's bulk-add-to-group API.
+                same_name = [
+                    g for g in (groups or [])
+                    if g.get("workspace_id") == workspace_id
+                    and _normalize(g.get("name")) == _normalize(name)
+                ]
+                if not same_name:
+                    return None, "named_group_not_found"
+                if len(same_name) != 1:
+                    return None, "named_group_ambiguous"
+                if same_name[0].get("is_archived") is not False:
+                    return None, "named_group_archived"
+                resolved_group_id = _uuid(same_name[0].get("id"), "resolved group_id")
             if any(_route_matches(row, r, set()) for r in routes.values() if r.mode == "conditions"):
                 return None, "multiple_routes"
             return Route(
-                tag=f"group:{group_name}", destination_account_id=None,
+                tag=f"group:{name}", destination_account_id=None,
                 source_account_ids=(), direction="debit", mode="marker",
                 match_all=(), match_any=(), min_amount=None, max_amount=None,
                 from_date="", to_date="", max_per_run=None, enabled=True,
-                action="group", group_id=group_id,
+                action="group", group_id=resolved_group_id,
             ), None
         if action != "transfer" or not name or not account_name_markers:
             return None, "unconfigured_marker"
@@ -658,10 +699,25 @@ def _process(api: SecuroApi, settings: dict) -> dict:
     rows = list(_source_list(api, settings["from_date"], settings["to_date"], settings["max_scan_rows"]))
     stats["scanned"] = len(rows)
     stats["scan_truncated"] = len(rows) == settings["max_scan_rows"]
+    # Only request Group metadata when a dynamic (non-JSON) Group marker
+    # needs resolving. Explicit routes and v0.5's fixed name/ID need none.
+    need_group_lookup = (
+        settings["group_name_markers"] and not settings["group_name"]
+        and any(
+            any(
+                tag.strip() not in settings["routes"]
+                or settings["routes"][tag.strip()].action != "group"
+                for tag in GROUP_MARKER_RE.findall(str(row.get("notes") or ""))
+            )
+            for row in rows
+        )
+    )
+    groups = api.groups() if need_group_lookup else []
     eligible = []
     for row in rows:
         route, err = _targets(
             row, settings["routes"], accounts=accounts,
+            groups=groups, workspace_id=api.workspace if need_group_lookup else "",
             account_name_markers=settings["account_name_markers"],
             group_name_markers=settings["group_name_markers"],
             group_name=settings["group_name"], group_id=settings["group_id"],
