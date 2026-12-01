@@ -9,7 +9,7 @@ This plugin watches transactions in **one Securo workspace** and applies one of 
 
 It **uses native Securo rules** by reading markers added through **Append notes**. In v0.6, both transfers and Group expenses can be resolved **by destination name**, without entering UUIDs or JSON routes. Explicit JSON routes remain available for advanced conditions and percentage splits. Source transactions are not duplicated.
 
-**Important: upstream dependency for Group names.** Securo's current token scope map does not authorize `GET /api/groups`. This v0.6 capability requires the small Securo backend patch in `patches/securo-groups-read-scope.patch` (introduces `groups:read` and exposes each Group's `workspace_id`). Without that backend change, **do not install this version**: the plugin manifest requests a scope that unmodified Securo does not recognize. Transfers on the existing v0.5.1 release continue to work unmodified.
+**Important: upstream dependency for Group names.** Securo's current token scope map does not authorize a Group lookup. This v0.6 capability requires the small Securo backend patch in `patches/securo-group-directory-read.patch` (adds a minimal `GET /api/groups/lookup` endpoint and the `group-directory:read` token scope). The lookup only exposes a Group's ID, name, workspace ID and archived status, not its balances, settlements or transactions. Without that backend change, **do not install this version**: the plugin manifest requests a scope that unmodified Securo does not recognize. Transfers on the existing v0.5.1 release continue to work unmodified.
 
 ## Quick start — GUI only, no JSON or UUIDs
 
@@ -200,7 +200,7 @@ The connection form accepts these settings:
 | `routes_file` | Unset | Optional when GUI-only account-name or Group name markers are enabled; upload a `.json` route file (maximum 64 KB) |
 | `routes_json` | Unset | Optional when GUI-only name markers are enabled; alternative to file upload |
 | `account_name_markers` | **`false`** | Type `true` to resolve `[[securo-transfer:Cash Wallet]]` against account names without JSON (debit only) |
-| `group_name_markers` | **`false`** | Type `true` for automatic Group name lookup via `groups:read` (requires patched Securo) |
+| `group_name_markers` | **`false`** | Type `true` for automatic Group name lookup via `group-directory:read` (requires patched Securo) |
 | `group_name`, `group_id` | Empty | Legacy fixed-Group override only; keep **both** empty for generic name routing |
 | `group_name_markers` | **`false`** | Type `true` for the GUI-only Group name marker |
 | `group_name` | Unset | Exact Group name, including leading `#` |
