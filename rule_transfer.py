@@ -510,6 +510,8 @@ def _targets(row: dict, routes: dict[str, Route], *,
         if len(matches) > 1:
             return None, "named_destination_ambiguous"
         destination = matches[0]
+        if str(row.get("account_id")) == str(destination.get("id")):
+            return None, "same_account"
         if destination.get("is_closed"):
             return None, "named_destination_closed"
         if destination.get("connection_id") is not None:
