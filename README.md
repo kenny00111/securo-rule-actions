@@ -1,20 +1,35 @@
-# Rule Actions: Transfers and Group Expenses for Securo v0.23.0
+# Rule Actions: Transfers and Group Expenses for Securo v0.23.0+
 
-**Version:** 0.3.0 prototype  
-**Status:** Source implementation with local mock-based tests. **Not installed, catalog-published, or end-to-end tested against a real Securo server.** Start in dry-run mode.
+**Version:** 0.4.0 prototype  
+**Status:** Published in the Securo plugin catalog (v0.3.0 until v0.4.0 is released and indexed). Local mock-based tests only; **not end-to-end tested against a real Securo server**. Start in dry-run mode.
 
 This plugin watches transactions in **one Securo workspace** and applies one of two actions through Securo's API:
 
 1. **Transfer:** create a linked counterpart in a selected manual account, or link a matching existing transaction.
 2. **Group expense:** automatically add an existing debit transaction to a selected Securo Group, with an equal or percentage split.
 
-It **uses existing Securo categorization rules** for selection by accepting markers added using the native **Append notes** rule action. Each route also supports optional additional conditions. Source transactions are not duplicated.
+It **uses existing Securo categorization rules** for selection by accepting markers added using the native **Append notes** rule action. v0.4 additionally supports **GUI-only transfer routing by manual account name**, with no JSON file or account UUID required. Each explicit route also supports optional additional conditions. Source transactions are not duplicated.
+
+## Quick start — GUI only, no JSON or UUIDs
+
+1. Open **Securo → Rules** and edit the ATM withdrawal categorization rule. Under **Append notes**, enter `[[securo-transfer:Cash Wallet]]`, where **Cash Wallet** is the exact name of the manual destination account in your workspace. Save the rule. Use a rule condition that selects only the correct source bank and outgoing ATM withdrawals.
+2. Open **Plugins → Rule Actions: Transfers & Group Expenses → Rules for Transfers & Group Expenses**, create/edit the integration connection, and leave **Routes configuration (.json file)** and **Routes JSON** empty.
+3. Set **Resolve [[securo-transfer:Account Name]] using manual account names** to `true`. Leave **Dry run** as `true`, **Existing destination deposit** as `skip`, and **Maximum changes per run** at `10` for the first preview.
+4. Save the connection. When the plugin runs, inspect the preview/output: each matching posted bank debit should target Cash Wallet. To include older ATM withdrawals, use **Apply to existing transactions** in Securo's native rule editor after reviewing that rule's preview.
+5. Only after verifying the preview, set **Dry run** to `false`. **Saving a connection may trigger a routine immediately**, so make this change only when you are ready for real transfers.
+
+**What it does:** the marker names a destination account; the plugin looks up accounts through the authorized Securo API, matches names case-insensitively (including Unicode normalization), and creates a linked transfer. **Only one matching account** is allowed; the destination must be open and manual (not bank-synced). **Name markers only process debits** for safety. Explicit JSON routes still support credit transfers, Group sharing and advanced filters. A match on either the account's name or display name is accepted, but ambiguous matches are skipped. Transfers already linked, shared transactions and other ineligible records are skipped.
+
+**Upgrade safety:** name-based transfers are **disabled by default** for existing users. Set `account_name_markers=true` through the GUI to opt in. If the plugin connection already has `dry_run=false`, change it to `true` *before* enabling name markers; otherwise saving the connection could immediately create live transfers. Configured legacy tags such as `[[securo-transfer:cash]]` retain priority over account-name lookup.
+
+**Limitation:** Securo's native plugin forms currently provide text/file fields only, so the destination is typed into the existing rule's Notes action, **not selected from a dropdown**. No core modification is necessary for this workflow.
 
 ## Understand the three rule modes
 
 | Mode | How a transaction is selected | When to use |
 |---|---|---|
-| `marker` (default) | Your **existing Securo categorization rule** appends `[[securo-transfer:cash]]` or `[[securo-group:shared-group-member]]` to Notes | Want to reuse native rule editor, regex, priorities, and rule preview |
+| `marker` (default, JSON routes) | Your **existing Securo categorization rule** appends `[[securo-transfer:cash]]` or `[[securo-group:shared-group-member]]` to Notes | Want advanced per-route JSON configuration |
+| GUI-only named marker | Your rule appends `[[securo-transfer:Cash Wallet]]`; enable `account_name_markers=true` in the plugin form, with no JSON | Choose a destination by account name in the native rule editor |
 | `conditions` | Plugin evaluates `match_all` / `match_any` itself | Want a rule without notes or changes to Securo rules |
 | `both` | Requires both a Securo notes marker and plugin conditions | Want extra safeguards (e.g. minimum amount or a specific payee) |
 
@@ -159,8 +174,9 @@ The connection form accepts these settings:
 
 | Setting | Default | Description |
 |---|---|---|
-| `routes_file` | Unset | Upload a `.json` route file (maximum 64 KB) |
-| `routes_json` | Unset | **Alternative**: paste JSON into a text field; use only one of file or text |
+| `routes_file` | Unset | Optional when GUI-only account-name markers are enabled; upload a `.json` route file (maximum 64 KB) |
+| `routes_json` | Unset | Optional when GUI-only name markers are enabled; alternative to file upload |
+| `account_name_markers` | **`false`** | Type `true` to resolve `[[securo-transfer:Cash Wallet]]` against account names without JSON (debit only) |
 | `dry_run` | **`true`** | Preview but do not write anything; set `false` only after review |
 | `max_per_run` | `25` | Maximum changes per run (1–250) |
 | `max_scan_rows` | `5000` | How many recent rows to inspect (500–50000) |
@@ -216,6 +232,6 @@ Python standard library only. From the plugin directory:
 PYTHONPATH=. python3 -m unittest discover -s tests -v
 ```
 
-Verified local mock tests: 33 (route parsing, native markers, direct matching, date/amount filters, bulk processing, safe skips, existing-deposit checks, optional linking, file upload, and redirect handling). This is **not** an end-to-end installation/integration test.
+Local mock tests cover route parsing, native markers, GUI-only named destinations, Unicode/case-insensitive account name matching, duplicate/closed/synced account guards, date/amount filters, bulk processing, safe skips, existing-deposit checks, optional linking, file upload, and redirect handling. **This is not an end-to-end installation/integration test.**
 
 Verified design against Securo v0.23.0 files: `backend/app/plugins/manifest.py`, `backend/app/plugins/connections.py`, `backend/app/api/transactions.py`, `backend/app/services/transaction_service.py`, `backend/app/core/access_token_scopes.py`, `docs/adr/0035-plugin-file-fields-and-routines.md`. Group cross-workspace restriction reconfirmed in the source on the main branch.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (GUI-only destination names)
+
+- Resolve `[[securo-transfer:Cash Wallet]]` from native Securo rules directly to a unique, open, manual account by account name or display name; no JSON or UUID entry needed.
+- Account-name markers are opt-in (`account_name_markers=true`) and debit-only, with dry-run enabled by default.
+- Reject ambiguous, missing, closed, synchronized and self-transfer destinations.
+- Preserve explicit JSON routes, Group-expense processing, idempotency checks and existing-counterpart safeguards.
+- Add regression tests for name matching, safety and legacy-route precedence.
+- Local tests only; live Securo integration not yet verified.
+
 ## 0.3.0 (initial prototype)
 
 - Initial prototype supporting transfers and shared Group expenses through existing Securo categorization rules and optional direct conditions.
