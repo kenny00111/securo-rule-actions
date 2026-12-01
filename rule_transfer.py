@@ -1,4 +1,4 @@
-"""Rule-driven Securo transfers and group expenses (v0.4.0).
+"""Rule-driven Securo transfers and group expenses (v0.5.0).
 
 Uses native Securo rules' Append notes markers to route a transaction to
 either a linked transfer or a group expense, via existing Securo API routes.
@@ -19,7 +19,7 @@ from urllib import error, parse, request
 
 # Account-name markers allow spaces/Unicode; configured legacy tags still take priority.
 MARKER_RE = re.compile(r"\[\[securo-transfer:([^\[\]\r\n]{1,120})\]\]")
-GROUP_MARKER_RE = re.compile(r"\[\[securo-group:([a-z][a-z0-9_-]{0,39})\]\]")
+GROUP_MARKER_RE = re.compile(r"\[\[securo-group:([^\[\]\r\n]{1,120})\]\]")
 TAG_RE = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
 PAGE_SIZE = 500
 MAX_FILE_BYTES = 64 * 1024
@@ -240,12 +240,22 @@ def parse_config(config: dict[str, Any]) -> dict[str, Any]:
     # when an existing installation updates from v0.3.
     names_enabled = _boolean(config.get("account_name_markers"),
                              name="account_name_markers", default=False)
+    group_names_enabled = _boolean(config.get("group_name_markers"),
+                                   name="group_name_markers", default=False)
+    group_name = str(config.get("group_name") or "").strip()
+    group_id = None
+    if group_names_enabled:
+        if (not group_name or len(group_name) > 120 or
+                "[[" in group_name or "]]" in group_name or
+                "\r" in group_name or "\n" in group_name):
+            raise ConfigError("group_name must be a non-empty Group name of at most 120 characters")
+        group_id = _uuid(config.get("group_id"), "group_id")
     has_routes = bool(config.get("routes_file")) or bool(str(config.get("routes_json") or "").strip())
-    if not has_routes and not names_enabled:
-        raise ConfigError("Provide routes_file or routes_json, or enable account_name_markers")
+    if not has_routes and not names_enabled and not group_names_enabled:
+        raise ConfigError("Provide routes_file or routes_json, or enable account_name_markers or group_name_markers")
     raw = _load_routes(config) if has_routes else []
-    if not isinstance(raw, list) or len(raw) > 40 or (not raw and not names_enabled):
-        raise ConfigError("routes must be a non-empty array of at most 40 routes unless account_name_markers is true")
+    if not isinstance(raw, list) or len(raw) > 40 or (not raw and not names_enabled and not group_names_enabled):
+        raise ConfigError("routes must be a non-empty array of at most 40 routes unless account_name_markers or group_name_markers is true")
     routes: dict[str, Route] = {}
     route_keys = {
         "tag", "destination_account_id", "source_account_id", "source_account_ids",
@@ -325,6 +335,9 @@ def parse_config(config: dict[str, Any]) -> dict[str, Any]:
     return {
         "routes": routes,
         "account_name_markers": names_enabled,
+        "group_name_markers": group_names_enabled,
+        "group_name": group_name,
+        "group_id": group_id,
         "dry_run": _boolean(config.get("dry_run"), name="dry_run", default=True),
         "max_per_run": _integer(config.get("max_per_run"), name="max_per_run", default=25, low=1, high=250),
         "max_scan_rows": _integer(config.get("max_scan_rows"), name="max_scan_rows", default=5000, low=500, high=50000),
@@ -482,19 +495,38 @@ def _route_matches(row: dict, route: Route, markers: set[str]) -> bool:
 
 def _targets(row: dict, routes: dict[str, Route], *,
              accounts: dict[str, dict] | None = None,
-             account_name_markers: bool = False) -> tuple[Route | None, str | None]:
+             account_name_markers: bool = False,
+             group_name_markers: bool = False,
+             group_name: str = "",
+             group_id: str | None = None) -> tuple[Route | None, str | None]:
     notes = str(row.get("notes") or "")
     tokens = {("transfer", name.strip()) for name in MARKER_RE.findall(notes)}
-    tokens |= {("group", tag) for tag in GROUP_MARKER_RE.findall(notes)}
+    tokens |= {("group", name.strip()) for name in GROUP_MARKER_RE.findall(notes)}
     if len(tokens) > 1:
         return None, "ambiguous_markers"
     if any(tag not in routes or routes[tag].action != action for action, tag in tokens):
         # A named marker is an opt-in alternative to routes JSON. Prefer any
         # explicitly configured route with the same tag, for compatibility.
-        if len(tokens) != 1 or not account_name_markers:
+        if len(tokens) != 1:
             return None, "unconfigured_marker"
         action, name = next(iter(tokens))
-        if action != "transfer" or not name:
+        if action == "group":
+            if not group_name_markers:
+                return None, "unconfigured_marker"
+            if _normalize(name) != _normalize(group_name):
+                return None, "named_group_not_configured"
+            if row.get("type") != "debit":
+                return None, "named_group_non_debit"
+            if any(_route_matches(row, r, set()) for r in routes.values() if r.mode == "conditions"):
+                return None, "multiple_routes"
+            return Route(
+                tag=f"group:{group_name}", destination_account_id=None,
+                source_account_ids=(), direction="debit", mode="marker",
+                match_all=(), match_any=(), min_amount=None, max_amount=None,
+                from_date="", to_date="", max_per_run=None, enabled=True,
+                action="group", group_id=group_id,
+            ), None
+        if action != "transfer" or not name or not account_name_markers:
             return None, "unconfigured_marker"
         # Debit only: a marker on an incoming deposit must not create a debit
         # without an explicitly configured, directional route.
@@ -628,8 +660,12 @@ def _process(api: SecuroApi, settings: dict) -> dict:
     stats["scan_truncated"] = len(rows) == settings["max_scan_rows"]
     eligible = []
     for row in rows:
-        route, err = _targets(row, settings["routes"], accounts=accounts,
-                              account_name_markers=settings["account_name_markers"])
+        route, err = _targets(
+            row, settings["routes"], accounts=accounts,
+            account_name_markers=settings["account_name_markers"],
+            group_name_markers=settings["group_name_markers"],
+            group_name=settings["group_name"], group_id=settings["group_id"],
+        )
         if err == "no_match":
             continue
         err = err or _eligible(row)
