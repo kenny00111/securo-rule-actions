@@ -23,8 +23,8 @@
       "purpose": "Validate configured source accounts and manual transfer destination accounts."
     },
     {
-      "scope": "groups:read",
-      "purpose": "Resolve Securo Group markers by visible Group names; only Groups owned by the active workspace are eligible."
+      "scope": "group-directory:read",
+      "purpose": "Read only same-workspace Group names and IDs from a minimal lookup endpoint; no access to balances or settlements."
     }
   ],
   "contributes": {
