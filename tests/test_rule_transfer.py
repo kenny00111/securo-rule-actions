@@ -366,3 +366,72 @@ class GroupRuleTests(unittest.TestCase):
         gr = group_route(mode="conditions", match_all=[{"field":"description", "operator":"contains", "value":"Supermarket"}])
         fake = FakeGroupApi([group_row(10, notes=""), group_row(11, notes="", description="Gas station")])
         self.assertEqual(mod._process(fake, mod.parse_config(config([gr])))["would_share"], 1)
+
+
+# --- v0.5: GUI-only named Group marker; no JSON routes ---
+def named_group_config(**changes):
+    return {"group_name_markers": "true", "group_name": "# Shared expenses",
+            "group_id": GROUP, **changes}
+
+
+class NamedGroupTests(unittest.TestCase):
+    def test_hash_and_space_in_gui_marker_dry_run(self):
+        fake = FakeGroupApi([group_row(notes="[[securo-group:# Shared expenses]]")])
+        stats = mod._process(fake, mod.parse_config(named_group_config()))
+        self.assertEqual(stats["would_share"], 1)
+        self.assertEqual(stats["preview"][0]["group_id"], GROUP)
+        self.assertEqual(fake.calls, [])
+
+    def test_named_group_live_equal_and_idempotent(self):
+        fake = FakeGroupApi([group_row(notes="[[securo-group:# Shared expenses]]")])
+        cfg = mod.parse_config(named_group_config(dry_run="false"))
+        self.assertEqual(mod._process(fake, cfg)["shared"], 1)
+        self.assertEqual(mod._process(fake, cfg)["shared"], 0)
+        self.assertEqual(fake.calls[0][-2:], ("equal", ()))
+
+    def test_name_is_casefolded_but_mismatches_skipped(self):
+        fake = FakeGroupApi([
+            group_row(10, notes="[[securo-group:# SHARED EXPENSES ]]"),
+            group_row(11, notes="[[securo-group:# Other group]]"),
+        ])
+        out = mod._process(fake, mod.parse_config(named_group_config()))
+        self.assertEqual(out["would_share"], 1)
+        self.assertEqual(out["skipped"]["named_group_not_configured"], 1)
+
+    def test_disabled_by_default_does_not_activate_marker(self):
+        fake = FakeGroupApi([group_row(notes="[[securo-group:# Shared expenses]]")])
+        out = mod._process(fake, mod.parse_config(config([group_route()])))
+        self.assertEqual(out["would_share"], 0)
+        self.assertEqual(out["skipped"]["unconfigured_marker"], 1)
+
+    def test_invalid_gui_group_configuration(self):
+        for conf in [
+            {"group_name_markers": "true", "group_id": GROUP},
+            {"group_name_markers": "true", "group_name": "# Shared expenses"},
+            {"group_name_markers": "true", "group_name": "# Shared expenses", "group_id": "invalid"},
+        ]:
+            with self.subTest(conf=conf), self.assertRaises(mod.ConfigError):
+                mod.parse_config(conf)
+
+    def test_preserve_existing_transfer_json_routes(self):
+        fake = FakeGroupApi([row(1), group_row(10, notes="[[securo-group:# Shared expenses]]")])
+        cfg = mod.parse_config(config(group_name_markers="true",
+                                      group_name="# Shared expenses", group_id=GROUP))
+        out = mod._process(fake, cfg)
+        self.assertEqual(out["would_create"], 1)
+        self.assertEqual(out["would_share"], 1)
+
+    def test_group_credit_and_conflicting_markers_skipped(self):
+        fake = FakeGroupApi([
+            group_row(10, notes="[[securo-group:# Shared expenses]]", type="credit"),
+            group_row(11, notes="[[securo-group:# Shared expenses]] [[securo-transfer:Cash Wallet]]"),
+        ])
+        out = mod._process(fake, mod.parse_config(named_group_config()))
+        self.assertEqual(out["skipped"]["named_group_non_debit"], 1)
+        self.assertEqual(out["skipped"]["ambiguous_markers"], 1)
+
+    def test_configured_legacy_group_tag_still_works(self):
+        fake = FakeGroupApi([group_row()])
+        cfg = mod.parse_config(config([group_route()], group_name_markers="true",
+                                      group_name="# Shared expenses", group_id=GROUP))
+        self.assertEqual(mod._process(fake, cfg)["would_share"], 1)
