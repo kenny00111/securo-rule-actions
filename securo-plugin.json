@@ -2,7 +2,7 @@
   "id": "kenny00111/securo-rule-actions",
   "name": "Rule Actions: Transfers & Group Expenses",
   "description": "Apply rule markers to transfers and Group expenses, including GUI-only named transfer destinations and named Group markers backed by a configured Group ID, as well as advanced routes and dry-run.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "repository": "https://github.com/kenny00111/securo-rule-actions",
   "license": "MIT",
   "min_securo_version": "0.23.0",

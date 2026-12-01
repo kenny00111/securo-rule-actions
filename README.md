@@ -1,6 +1,6 @@
 # Rule Actions: Transfers and Group Expenses for Securo v0.23.0+
 
-**Version:** 0.5.0 prototype  
+**Version:** 0.5.1 prototype  
 
 This plugin watches transactions in **one Securo workspace** and applies one of two actions through Securo's API:
 
