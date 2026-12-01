@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 (development: generic Group name routing)
+
+- Resolve any Group name from a native Securo rule marker like `[[securo-group:Holiday]]`, with no per-Group JSON or UUID entry.
+- Use only a minimal, read-only `GET /api/groups/lookup` API protected by `group-directory:read`; the prerequisite Securo backend patch is included under `patches/`.
+- Restrict named targets to the connected workspace and skip missing, ambiguous or archived Groups. Existing JSON routes and legacy fixed-Group GUI settings remain compatible.
+- Keep dry-run enabled by default and Group-name processing opt-in.
+- **Not installable on unmodified Securo; not released until the upstream API dependency is resolved.**
+
+
 ## 0.5.1 (named Group route bugfix)
 
 - Preserve the GUI-configured Group ID when existing transfer or Group JSON routes are also configured.
