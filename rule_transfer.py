@@ -404,16 +404,16 @@ class SecuroApi:
         return data
 
     def groups(self) -> list[dict]:
-        """Get visible Groups through the workspace-scoped groups:read API.
+        """Get same-workspace Group names through Securo's group-directory:read API.
 
         The caller MUST check workspace_id on every candidate before writing:
         the list includes linked Groups belonging to other workspaces.
         """
-        data = self._json("GET", "/groups")
+        data = self._json("GET", "/groups/lookup")
         if not isinstance(data, list) or not all(isinstance(g, dict) for g in data):
             raise RuntimeError("Invalid groups response")
         if any("workspace_id" not in g for g in data):
-            raise RuntimeError("Securo Group API does not expose workspace_id; apply the groups:read upstream patch")
+            raise RuntimeError("Securo Group lookup is missing workspace_id; apply the group-directory:read upstream patch")
         return data
 
     def transactions(self, *, page: int, from_date: str, to_date: str = "") -> dict:
