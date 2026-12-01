@@ -1,7 +1,6 @@
 # Rule Actions: Transfers and Group Expenses for Securo v0.23.0+
 
 **Version:** 0.4.0 prototype  
-**Status:** Published in the Securo plugin catalog (v0.3.0 until v0.4.0 is released and indexed). Local mock-based tests only; **not end-to-end tested against a real Securo server**. Start in dry-run mode.
 
 This plugin watches transactions in **one Securo workspace** and applies one of two actions through Securo's API:
 
