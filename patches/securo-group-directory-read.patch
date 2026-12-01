@@ -1,0 +1,70 @@
+diff --git a/backend/app/core/access_token_scopes.py b/backend/app/core/access_token_scopes.py
+--- a/backend/app/core/access_token_scopes.py
++++ b/backend/app/core/access_token_scopes.py
+@@ -24,6 +24,7 @@
+ # path can belong to a different resource than its parent.
+ _ROUTE_RESOURCES: dict[str, tuple[str, ...]] = {
+     "accounts": ("/api/accounts",),
++    "group-directory": ("/api/groups/lookup",),
+     "connections": ("/api/connections",),
+     "transactions": (
+         "/api/transactions",
+@@ -43,7 +44,7 @@
+ }
+ 
+ # Resources whose routes only ever read: a `:write` scope is meaningless.
++_READ_ONLY_RESOURCES = frozenset({"reports", "group-directory"})
+-_READ_ONLY_RESOURCES = frozenset({"reports"})
+ 
+ # Reference data and token self-inspection any token may read, whatever its scopes.
+ _OPEN_TO_ANY_TOKEN: tuple[str, ...] = (
+diff --git a/backend/app/schemas/group.py b/backend/app/schemas/group.py
+--- a/backend/app/schemas/group.py
++++ b/backend/app/schemas/group.py
+@@ -59,6 +59,16 @@
+     model_config = ConfigDict(from_attributes=True)
+ 
+ 
++class GroupLookupRead(BaseModel):
++    """Minimal directory data for authorized same-workspace plugin lookups."""
++    id: uuid.UUID
++    workspace_id: uuid.UUID
++    name: str
++    is_archived: bool
++
++    model_config = ConfigDict(from_attributes=True)
++
++
+ class GroupRead(GroupBase):
+     id: uuid.UUID
+     user_id: uuid.UUID
+diff --git a/backend/app/api/groups.py b/backend/app/api/groups.py
+--- a/backend/app/api/groups.py
++++ b/backend/app/api/groups.py
+@@ -15,6 +15,7 @@
+ from app.schemas.group import (
+     GroupBalances,
+     GroupCreate,
++    GroupLookupRead,
+     GroupMemberCreate,
+     GroupMemberRead,
+     GroupMemberUpdate,
+@@ -55,6 +56,18 @@
+     )
+ 
+ 
++@router.get("/lookup", response_model=list[GroupLookupRead])
++async def list_group_destinations(
++    ctx: WorkspaceContext = Depends(current_workspace),
++    session: AsyncSession = Depends(get_async_session),
++):
++    """Minimal directory for plugin tokens; never include linked external Groups."""
++    groups = await group_service.list_groups(
++        session, ctx.workspace.id, ctx.user_id, status="active",
++    )
++    return [g for g in groups if g.workspace_id == ctx.workspace.id]
++
++
+ @router.post("", response_model=GroupRead, status_code=status.HTTP_201_CREATED)
+ async def create_group(
+     data: GroupCreate,
