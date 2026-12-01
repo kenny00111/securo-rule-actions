@@ -1,8 +1,8 @@
 {
   "id": "kenny00111/securo-rule-actions",
   "name": "Rule Actions: Transfers & Group Expenses",
-  "description": "Run existing Securo categorization rules to create linked transfers or add expenses to Groups. Supports scheduled and bulk historical processing, dry-run, duplicate guards, and equal/percentage splitting.",
-  "version": "0.3.0",
+  "description": "Run existing Securo rules to create linked transfers using named Cash Wallet-style destinations directly in the GUI, or configured routes; also supports Group expenses, bulk runs, and dry-run.",
+  "version": "0.4.0",
   "repository": "https://github.com/kenny00111/securo-rule-actions",
   "license": "MIT",
   "min_securo_version": "0.23.0",
@@ -44,6 +44,11 @@
           {
             "key": "routes_json",
             "label": "Alternative: paste routes JSON (leave empty when using file)",
+            "required": false
+          },
+          {
+            "key": "account_name_markers",
+            "label": "Resolve [[securo-transfer:Account Name]] using manual account names (true/false; default false)",
             "required": false
           },
           {
