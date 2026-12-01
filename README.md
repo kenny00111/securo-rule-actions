@@ -165,7 +165,7 @@ All member IDs must belong to that Group. Percentages must total 100. For equal 
 - **Same workspace:** Securo's v0.23 bulk-add API requires `Group.workspace_id == transaction.workspace_id`, even when the owner/shared group member is a linked Group member from another workspace. Therefore a plugin connection in your personal workspace can share **your transactions** into a Group owned by that workspace, but a second plugin connection in your shared group member's separate personal workspace **cannot add their transactions to the same Group through this bulk API**. Supporting that requires an upstream Securo API change. This restriction also exists in the source checked after v0.23.
 - **Expenses only:** group action only accepts debit transactions, and skips transfers, pending entries, ignored items, opening balances, transactions already shared with a group, and transactions split by category.
 - **Not both at once:** a transaction cannot simultaneously be converted to a transfer and shared as an expense. Multiple different `[[securo-transfer:...]]` / `[[securo-group:...]]` markers on one transaction cause the plugin to skip it as ambiguous.
-- **Dry-run cannot verify Group ownership or member IDs:** the scoped plugin token cannot call `/api/groups`, so live Group checks are performed by Securo only when an action is submitted. The default `on_error=stop` prevents continuing after a refused Group action.
+- **Dry-run uses read-only Group metadata only:** with the upstream Group-directory patch applied, the plugin can verify same-workspace ownership, unique name matches and archive state, but it cannot validate member-specific split details. Securo still validates the write when applied. The default `on_error=stop` prevents continuing after a refused Group action.
 - **One transaction per API request in this prototype:** it can process many matching historical transactions, but sends individual bulk endpoint calls for conservative accounting and detailed action counts. It is not yet a performance-optimized grouped batch uploader.
 
 ## Complete route options
@@ -202,9 +202,6 @@ The connection form accepts these settings:
 | `account_name_markers` | **`false`** | Type `true` to resolve `[[securo-transfer:Cash Wallet]]` against account names without JSON (debit only) |
 | `group_name_markers` | **`false`** | Type `true` for automatic Group name lookup via `group-directory:read` (requires patched Securo) |
 | `group_name`, `group_id` | Empty | Legacy fixed-Group override only; keep **both** empty for generic name routing |
-| `group_name_markers` | **`false`** | Type `true` for the GUI-only Group name marker |
-| `group_name` | Unset | Exact Group name, including leading `#` |
-| `group_id` | Unset | Group UUID copied from Groups page URL, required for named Group markers |
 | `dry_run` | **`true`** | Preview but do not write anything; set `false` only after review |
 | `max_per_run` | `25` | Maximum changes per run (1–250) |
 | `max_scan_rows` | `5000` | How many recent rows to inspect (500–50000) |
@@ -247,9 +244,9 @@ Securo's connection form currently supports **text and file fields only**, so bo
 
 This ZIP is a **source bundle**, not a direct import into Securo. Group actions have been tested with mock API responses, not on a live instance. For code plugins, the v0.23 plugin manager installs from a **GitHub repository indexed by the official or a custom plugin catalog**. The source is uploaded to `kenny00111/securo-rule-actions` with its manifest identifying that repository. A tagged GitHub release and catalog indexing are still required before installation.
 
-The Securo server also needs its **plugins** Docker Compose profile (the isolated plugin runner and egress service), `PLUGINS_ENABLED=true`, `PLUGINS_RUNNER_URL=http://plugins-runner:8090`, `PLUGINS_RUNNER_TOKEN`, and `PLUGINS_EGRESS_SECRET`. The plugin requests only `transactions:write` and `accounts:read`, scoped to the connected workspace.
+The Securo server also needs its **plugins** Docker Compose profile (the isolated plugin runner and egress service), `PLUGINS_ENABLED=true`, `PLUGINS_RUNNER_URL=http://plugins-runner:8090`, `PLUGINS_RUNNER_TOKEN`, and `PLUGINS_EGRESS_SECRET`. The v0.6 plugin requests `transactions:write`, `accounts:read`, and the patched Securo `group-directory:read` scope, all bound to the connected workspace.
 
-**Do not change your production configuration solely to unpack the ZIP.** Installation and live API behavior need to be tested on your instance before treating the plugin as production-ready. No direct database access or Securo core patch is required by the code.
+**Do not install v0.6 on an unpatched Securo server.** Back up the current Securo deployment and plugin settings first. Installation and live API behavior need end-to-end testing before treating the feature as production-ready. The Group-directory API requires a Securo backend patch; the plugin itself does not access the database directly.
 
 
 ## Development and verification
