@@ -417,9 +417,32 @@ class NamedGroupTests(unittest.TestCase):
         fake = FakeGroupApi([row(1), group_row(10, notes="[[securo-group:# Shared expenses]]")])
         cfg = mod.parse_config(config(group_name_markers="true",
                                       group_name="# Shared expenses", group_id=GROUP))
+        self.assertEqual(cfg["group_id"], GROUP)
         out = mod._process(fake, cfg)
         self.assertEqual(out["would_create"], 1)
         self.assertEqual(out["would_share"], 1)
+        shares = [item for item in out["preview"] if item.get("action") == "share"]
+        self.assertEqual(len(shares), 1)
+        self.assertEqual(shares[0]["group_id"], GROUP)
+
+    def test_named_group_and_existing_transfer_route_write_to_correct_group(self):
+        fake = FakeGroupApi([row(1), group_row(10, notes="[[securo-group:# Shared expenses]]")])
+        cfg = mod.parse_config(config(group_name_markers="true",
+                                      group_name="# Shared expenses", group_id=GROUP,
+                                      dry_run="false"))
+        out = mod._process(fake, cfg)
+        self.assertEqual((out["created"], out["shared"]), (1, 1))
+        self.assertEqual([x for x in fake.calls if x[0] == "group"],
+                         [("group", fake.rows[1]["id"], GROUP, "equal", ())])
+
+    def test_named_group_id_not_overwritten_by_explicit_group_route(self):
+        cfg = mod.parse_config(config([group_route(group_id=OTHER)],
+                                      group_name_markers="true",
+                                      group_name="# Shared expenses", group_id=GROUP))
+        self.assertEqual(cfg["routes"]["shared-group-member"].group_id, OTHER)
+        self.assertEqual(cfg["group_id"], GROUP)
+        fake = FakeGroupApi([group_row(10, notes="[[securo-group:# Shared expenses]]")])
+        self.assertEqual(mod._process(fake, cfg)["preview"][0]["group_id"], GROUP)
 
     def test_group_credit_and_conflicting_markers_skipped(self):
         fake = FakeGroupApi([
