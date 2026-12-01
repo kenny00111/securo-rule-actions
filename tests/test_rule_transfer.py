@@ -271,6 +271,15 @@ def group_row(i=10, **changes):
 
 
 class FakeGroupApi(FakeApi):
+    workspace = "00000000-0000-4000-8000-000000000200"
+
+    def groups(self):
+        self.group_reads = getattr(self, "group_reads", 0) + 1
+        return getattr(self, "group_list", [
+            {"id": GROUP, "name": "# Shared expenses",
+             "workspace_id": self.workspace, "is_archived": False},
+        ])
+
     def add_to_group(self, source_id, group_id, share_type, member_splits):
         self.calls.append(("group", source_id, group_id, share_type, member_splits))
         for tx in self.rows:
@@ -458,3 +467,94 @@ class NamedGroupTests(unittest.TestCase):
         cfg = mod.parse_config(config([group_route()], group_name_markers="true",
                                       group_name="# Shared expenses", group_id=GROUP))
         self.assertEqual(mod._process(fake, cfg)["would_share"], 1)
+
+
+# --- v0.6: generic GUI-only Groups by name, without fixed UUID settings ---
+class DynamicGroupNameTests(unittest.TestCase):
+    def test_generic_name_without_uuid(self):
+        cfg = mod.parse_config({"group_name_markers": "true"})
+        self.assertIsNone(cfg["group_id"])
+        self.assertEqual(cfg["group_name"], "")
+        fake = FakeGroupApi([group_row(20, notes="[[securo-group:# Shared expenses]]")])
+        out = mod._process(fake, cfg)
+        self.assertEqual(out["would_share"], 1)
+        self.assertEqual(out["preview"][0]["group_id"], GROUP)
+        self.assertEqual(fake.group_reads, 1)
+        self.assertEqual(fake.calls, [])
+
+    def test_arbitrary_group_names_in_single_workspace(self):
+        fake = FakeGroupApi([
+            group_row(20, notes="[[securo-group:Weekend trip]]"),
+            group_row(21, notes="[[securo-group:HOLIDAY FUND]]"),
+        ])
+        other_id = "00000000-0000-4000-8000-000000000105"
+        fake.group_list = [
+            {"id": GROUP, "name": "Weekend trip", "workspace_id": fake.workspace, "is_archived": False},
+            {"id": other_id, "name": "Holiday Fund", "workspace_id": fake.workspace, "is_archived": False},
+        ]
+        out = mod._process(fake, mod.parse_config({"group_name_markers": "true"}))
+        self.assertEqual(out["would_share"], 2)
+        self.assertEqual([x["group_id"] for x in out["preview"]], [GROUP, other_id])
+
+    def test_wrong_workspace_and_archived_never_shared(self):
+        fake = FakeGroupApi([
+            group_row(20, notes="[[securo-group:Only Foreign]]"),
+            group_row(21, notes="[[securo-group:Archived]]"),
+        ])
+        fake.group_list = [
+            {"id": GROUP, "name": "Only Foreign", "workspace_id": "00000000-0000-4000-8000-000000000201", "is_archived": False},
+            {"id": "00000000-0000-4000-8000-000000000106", "name": "Archived", "workspace_id": fake.workspace, "is_archived": True},
+        ]
+        out = mod._process(fake, mod.parse_config({"group_name_markers": "true", "dry_run": "false"}))
+        self.assertEqual(out["shared"], 0)
+        self.assertEqual(out["skipped"]["named_group_not_found"], 1)
+        self.assertEqual(out["skipped"]["named_group_archived"], 1)
+        self.assertEqual(fake.calls, [])
+
+    def test_duplicate_normalized_group_names_skip(self):
+        fake = FakeGroupApi([group_row(20, notes="[[securo-group:# Shared expenses]]")])
+        fake.group_list = [
+            {"id": GROUP, "name": "# Shared expenses", "workspace_id": fake.workspace, "is_archived": False},
+            {"id": "00000000-0000-4000-8000-000000000107", "name": "# SHARED EXPENSES", "workspace_id": fake.workspace, "is_archived": False},
+        ]
+        out = mod._process(fake, mod.parse_config({"group_name_markers": "true", "dry_run": "false"}))
+        self.assertEqual(out["skipped"]["named_group_ambiguous"], 1)
+        self.assertEqual(fake.calls, [])
+
+    def test_dynamic_group_live_and_idempotent(self):
+        fake = FakeGroupApi([group_row(20, notes="[[securo-group:# Shared expenses]]")])
+        cfg = mod.parse_config({"group_name_markers": "true", "dry_run": "false"})
+        self.assertEqual(mod._process(fake, cfg)["shared"], 1)
+        self.assertEqual(mod._process(fake, cfg)["shared"], 0)
+        self.assertEqual([c for c in fake.calls if c[0] == "group"][0][-2:], ("equal", ()))
+
+    def test_existing_json_transfer_routes_remain_unchanged(self):
+        fake = FakeGroupApi([row(1), group_row(20, notes="[[securo-group:# Shared expenses]]")])
+        cfg = mod.parse_config(config(group_name_markers="true"))
+        out = mod._process(fake, cfg)
+        self.assertEqual((out["would_create"], out["would_share"]), (1, 1))
+        self.assertEqual(out["preview"][1]["group_id"], GROUP)
+
+    def test_only_fetch_groups_for_dynamic_markers(self):
+        fake = FakeGroupApi([row(1)])
+        mod._process(fake, mod.parse_config(config(group_name_markers="true")))
+        self.assertFalse(hasattr(fake, "group_reads"))
+
+    def test_groups_api_path_and_requires_workspace_id(self):
+        api = object.__new__(mod.SecuroApi)
+        with patch.object(mod.SecuroApi, "_json", return_value=[
+            {"id": GROUP, "name": "# Shared expenses", "workspace_id": FakeGroupApi.workspace}
+        ]) as call:
+            self.assertEqual(len(api.groups()), 1)
+        self.assertEqual(call.call_args.args, ("GET", "/groups"))
+        with patch.object(mod.SecuroApi, "_json", return_value=[
+            {"id": GROUP, "name": "# Shared expenses"}
+        ]):
+            with self.assertRaisesRegex(RuntimeError, "workspace_id"):
+                api.groups()
+
+    def test_legacy_fixed_group_pair_does_not_fetch_groups(self):
+        fake = FakeGroupApi([group_row(20, notes="[[securo-group:# Shared expenses]]")])
+        mod._process(fake, mod.parse_config(named_group_config()))
+        self.assertFalse(hasattr(fake, "group_reads"))
+
